@@ -26,6 +26,11 @@ import {
   invokeNseBseMcpTool,
   type LiveIpoIssue,
 } from './nseBseMcpBridge.ts';
+import {
+  fetchLiveTradingViewSensex,
+  getTradingViewScannerStatus,
+  invokeTradingViewScannerTool,
+} from './tradingviewBridge.ts';
 
 const ALLOWED_MCP_HOSTS = new Set([
   'mcp.nseindia.in',
@@ -364,7 +369,7 @@ export async function probeConnector(
 export async function listMcpConnectors(bypassCache = false): Promise<McpConnectorStatus[]> {
   const configs = Array.from(connectorRegistry.values());
   const remoteStatuses = await Promise.all(configs.map((cfg) => probeConnector(cfg, bypassCache)));
-  return [getNseBseMcpConnectorStatus(), ...remoteStatuses];
+  return [getNseBseMcpConnectorStatus(), getTradingViewScannerStatus(), ...remoteStatuses];
 }
 
 export async function addOrUpdateMcpConnector(
@@ -469,6 +474,25 @@ export async function invokeMcpTool(
   | { ok: false; error: string }
 > {
   const key = connectorName.trim().toLowerCase();
+  if (key === 'tradingview-scanner') {
+    const cacheKey = `mcp_call:${key}:${toolName}:${JSON.stringify(args)}`;
+    if (cacheTtlMs > 0) {
+      const cached = getCached<{
+        ok: true;
+        connector: string;
+        tool: string;
+        data: unknown;
+        rawText: string;
+        latencyMs: number;
+      }>(cacheKey);
+      if (cached) return cached;
+    }
+    const tvRes = await invokeTradingViewScannerTool(toolName, args);
+    if (tvRes.ok && cacheTtlMs > 0) {
+      setCached(cacheKey, tvRes, cacheTtlMs);
+    }
+    return tvRes;
+  }
   if (key === 'nse-bse-mcp') {
     const cacheKey = `mcp_call:${key}:${toolName}:${JSON.stringify(args)}`;
     if (cacheTtlMs > 0) {
@@ -576,18 +600,43 @@ interface NseLiveStockQuote {
   latestTimestamp?: string;
 }
 
+async function getBestLiveBseSensex(forceRefresh = false) {
+  const cacheKey = 'live_bse_sensex_v2';
+  if (!forceRefresh) {
+    const cached = getCached<Awaited<ReturnType<typeof fetchLiveBseSensex>>>(cacheKey);
+    if (cached) return cached;
+  }
+  const [tvSensex, bseSensex] = await Promise.all([
+    fetchLiveTradingViewSensex(),
+    fetchLiveBseSensex(),
+  ]);
+  const merged = tvSensex
+    ? {
+        symbol: 'SENSEX' as const,
+        name: 'BSE SENSEX',
+        value: tvSensex.value,
+        prevClose: tvSensex.prevClose,
+        open: tvSensex.open,
+        dayHigh: tvSensex.dayHigh,
+        dayLow: tvSensex.dayLow,
+        change: tvSensex.change,
+        changePercent: tvSensex.changePercent,
+        pe: bseSensex?.pe || 21.5,
+        pb: bseSensex?.pb || 4.5,
+        dividendYield: bseSensex?.dividendYield || 0.9,
+        date: tvSensex.date,
+      }
+    : bseSensex;
+  if (merged) setCached(cacheKey, merged, 60 * 1000);
+  return merged;
+}
+
 async function fetchHydratedIndices(): Promise<MarketIndex[]> {
   if (!connectorRegistry.has('cm-market')) return MARKET_INDICES;
 
   const [call, bseSensex] = await Promise.all([
     invokeMcpTool('cm-market', 'cm_get_live_indices', { group: '', nameFilter: '' }, 60 * 1000),
-    (async () => {
-      const cached = getCached<Awaited<ReturnType<typeof fetchLiveBseSensex>>>('live_bse_sensex_v1');
-      if (cached) return cached;
-      const fresh = await fetchLiveBseSensex();
-      if (fresh) setCached('live_bse_sensex_v1', fresh, 5 * 60 * 1000);
-      return fresh;
-    })(),
+    getBestLiveBseSensex(false),
   ]);
 
   const payload =
@@ -1229,15 +1278,7 @@ export async function getLiveMcpSnapshot(forceRefresh = false): Promise<{
   const [indicesCall, wrapCall, liveSensex] = await Promise.all([
     invokeMcpTool('cm-market', 'cm_get_live_indices', { group: '', nameFilter: '' }, ttl),
     invokeMcpTool('cm-market', 'cm_get_market_wrap', {}, ttl),
-    (async () => {
-      if (!forceRefresh) {
-        const cachedS = getCached<Awaited<ReturnType<typeof fetchLiveBseSensex>>>('live_bse_sensex_v1');
-        if (cachedS) return cachedS;
-      }
-      const freshS = await fetchLiveBseSensex();
-      if (freshS) setCached('live_bse_sensex_v1', freshS, 5 * 60 * 1000);
-      return freshS;
-    })(),
+    getBestLiveBseSensex(forceRefresh),
   ]);
 
   const tickerIndices: TickerIndexQuote[] = [];
