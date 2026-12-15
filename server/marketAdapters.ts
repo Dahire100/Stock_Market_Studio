@@ -32,6 +32,8 @@ const ALLOWED_MCP_HOSTS = new Set([
   'mcp.nseindia.com',
   'mcp.tapetide.com',
   'mcp.eqdoc.com',
+  'mcp.tradingview.com',
+  'run.tieline.tools',
 ]);
 const BLOCKED_MCP_TOOLS = new Set(['force_gc']);
 
@@ -127,6 +129,14 @@ const DEFAULT_EQDOC_URL = safeEnvMcpUrl(
   process.env.EQDOC_MCP_URL,
   'https://mcp.eqdoc.com/mcp'
 );
+const DEFAULT_TRADINGVIEW_URL = safeEnvMcpUrl(
+  process.env.TRADINGVIEW_MCP_URL,
+  'https://mcp.tradingview.com/mcp'
+);
+const DEFAULT_TIELINE_URL = safeEnvMcpUrl(
+  process.env.TIELINE_MCP_URL,
+  'https://run.tieline.tools/mcp'
+);
 
 const connectorRegistry = new Map<string, McpConnectorConfig>([
   [
@@ -169,6 +179,26 @@ const connectorRegistry = new Map<string, McpConnectorConfig>([
       builtIn: true,
     },
   ],
+  [
+    'tradingview',
+    {
+      name: 'tradingview',
+      url: DEFAULT_TRADINGVIEW_URL,
+      role: 'TradingView Market & Technicals MCP Server',
+      dataClassification: 'DELAYED',
+      builtIn: true,
+    },
+  ],
+  [
+    'tieline',
+    {
+      name: 'tieline',
+      url: DEFAULT_TIELINE_URL,
+      role: 'Tieline Market Data & Tools MCP Server',
+      dataClassification: 'DELAYED',
+      builtIn: true,
+    },
+  ],
 ]);
 
 function getMcpAuthHeaders(url: string): Record<string, string> {
@@ -184,7 +214,11 @@ function getMcpAuthHeaders(url: string): Record<string, string> {
       ? process.env.TAPETIDE_MCP_TOKEN?.trim()
       : host === 'mcp.eqdoc.com'
         ? process.env.EQDOC_MCP_TOKEN?.trim()
-        : undefined;
+        : host === 'mcp.tradingview.com'
+          ? process.env.TRADINGVIEW_MCP_TOKEN?.trim()
+          : host === 'run.tieline.tools'
+            ? (process.env.TIELINE_MCP_TOKEN || process.env.TIELINE_API_KEY)?.trim()
+            : undefined;
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
@@ -405,6 +439,20 @@ export async function restoreDefaultNseConnectors(): Promise<McpConnectorStatus[
     name: 'eqdoc',
     url: DEFAULT_EQDOC_URL,
     role: 'EqDoc Equity Research & Filings MCP Server',
+    dataClassification: 'DELAYED',
+    builtIn: true,
+  });
+  connectorRegistry.set('tradingview', {
+    name: 'tradingview',
+    url: DEFAULT_TRADINGVIEW_URL,
+    role: 'TradingView Market & Technicals MCP Server',
+    dataClassification: 'DELAYED',
+    builtIn: true,
+  });
+  connectorRegistry.set('tieline', {
+    name: 'tieline',
+    url: DEFAULT_TIELINE_URL,
+    role: 'Tieline Market Data & Tools MCP Server',
     dataClassification: 'DELAYED',
     builtIn: true,
   });
