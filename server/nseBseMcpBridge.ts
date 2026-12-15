@@ -147,43 +147,48 @@ export interface LiveBseSensexQuote {
 }
 
 export async function fetchLiveBseSensex(): Promise<LiveBseSensexQuote | null> {
-  // Walk back up to 5 calendar days to handle weekends & Indian exchange holidays cleanly
-  for (let offset = 0; offset <= 5; offset++) {
-    try {
+  // Query last 5 calendar days in parallel (handles weekends & holidays in 1 round trip)
+  const offsets = [0, 1, 2, 3, 4];
+  const results = await Promise.allSettled(
+    offsets.map(async (offset) => {
       const targetDate = new Date(Date.now() - offset * 24 * 60 * 60 * 1000);
-      const raw = (await bseClient.fetchAllIndicesDataByDate(targetDate)) as {
-        Table?: Array<Record<string, unknown>>;
-      };
+      const raw = (await Promise.race([
+        bseClient.fetchAllIndicesDataByDate(targetDate),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('BSE timeout')), 4500)),
+      ])) as { Table?: Array<Record<string, unknown>> };
       const rows = Array.isArray(raw?.Table) ? raw.Table : [];
       const hit = rows.find((r) => {
         const nm = String(r.I_name || r.indxnm || '').toUpperCase().trim();
         return nm === 'BSE SENSEX' || nm === 'SENSEX' || nm === 'S&P BSE SENSEX';
       });
-      if (hit && Number(hit.I_close) > 0) {
-        const value = Number(Number(hit.I_close).toFixed(2));
-        const prevClose = Number(Number(hit.Prev_Close || value).toFixed(2));
-        const change = Number(Number(hit.Chg ?? value - prevClose).toFixed(2));
-        const changePercent = Number(
-          Number(hit.ChgPer ?? (prevClose > 0 ? (change / prevClose) * 100 : 0)).toFixed(2)
-        );
-        return {
-          symbol: 'SENSEX',
-          name: 'BSE SENSEX',
-          value,
-          prevClose,
-          open: Number(Number(hit.I_open || value).toFixed(2)),
-          dayHigh: Number(Number(hit.I_high || value).toFixed(2)),
-          dayLow: Number(Number(hit.I_low || value).toFixed(2)),
-          change,
-          changePercent,
-          pe: Number(Number(hit.I_pe || 0).toFixed(2)),
-          pb: Number(Number(hit.I_pb || 0).toFixed(2)),
-          dividendYield: Number(Number(hit.I_yl || 0).toFixed(2)),
-          date: String(hit.date || targetDate.toISOString().slice(0, 10)),
-        };
-      }
-    } catch {
-      // try previous trading day
+      if (!hit || !(Number(hit.I_close) > 0)) return null;
+      const value = Number(Number(hit.I_close).toFixed(2));
+      const prevClose = Number(Number(hit.Prev_Close || value).toFixed(2));
+      const change = Number(Number(hit.Chg ?? value - prevClose).toFixed(2));
+      const changePercent = Number(
+        Number(hit.ChgPer ?? (prevClose > 0 ? (change / prevClose) * 100 : 0)).toFixed(2)
+      );
+      return {
+        symbol: 'SENSEX' as const,
+        name: 'BSE SENSEX',
+        value,
+        prevClose,
+        open: Number(Number(hit.I_open || value).toFixed(2)),
+        dayHigh: Number(Number(hit.I_high || value).toFixed(2)),
+        dayLow: Number(Number(hit.I_low || value).toFixed(2)),
+        change,
+        changePercent,
+        pe: Number(Number(hit.I_pe || 0).toFixed(2)),
+        pb: Number(Number(hit.I_pb || 0).toFixed(2)),
+        dividendYield: Number(Number(hit.I_yl || 0).toFixed(2)),
+        date: String(hit.date || targetDate.toISOString().slice(0, 10)),
+      };
+    })
+  );
+
+  for (const res of results) {
+    if (res.status === 'fulfilled' && res.value) {
+      return res.value;
     }
   }
   return null;
