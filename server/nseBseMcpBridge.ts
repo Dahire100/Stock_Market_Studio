@@ -1,14 +1,26 @@
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { BSE, NSE } from 'nse-bse-api';
-import { handleBseTool } from '../node_modules/nse-bse-mcp/dist/handlers/bse-handler.js';
-import { handleNseTool } from '../node_modules/nse-bse-mcp/dist/handlers/nse-handler.js';
-import { bseTools } from '../node_modules/nse-bse-mcp/dist/tools/bse-tools.js';
-import { nseTools } from '../node_modules/nse-bse-mcp/dist/tools/nse-tools.js';
 import { blackScholes, type OptionChainRow } from '../src/lib/quant/optionsMath.ts';
 import type { Candle } from '../src/types/market.ts';
 import type { McpConnectorStatus, McpToolMeta } from './marketAdapters.ts';
+
+const require = createRequire(import.meta.url);
+let handleBseTool: ((tool: string, args: Record<string, unknown>, client: unknown) => Promise<unknown>) | null = null;
+let handleNseTool: ((tool: string, args: Record<string, unknown>, client: unknown) => Promise<unknown>) | null = null;
+let bseTools: Array<{ name: string; description?: string; inputSchema?: unknown }> = [];
+let nseTools: Array<{ name: string; description?: string; inputSchema?: unknown }> = [];
+
+try {
+  ({ handleBseTool } = require('nse-bse-mcp/dist/handlers/bse-handler.js'));
+  ({ handleNseTool } = require('nse-bse-mcp/dist/handlers/nse-handler.js'));
+  ({ bseTools } = require('nse-bse-mcp/dist/tools/bse-tools.js'));
+  ({ nseTools } = require('nse-bse-mcp/dist/tools/nse-tools.js'));
+} catch {
+  // Graceful fallback on serverless environments if deep nse-bse-mcp subpaths are not traced
+}
 
 // Safe read-only tool filter: block disk-download tools for server filesystem hygiene
 const BLOCKED_NSE_BSE_TOOLS = new Set([
@@ -88,6 +100,13 @@ export async function invokeNseBseMcpTool(
     return {
       ok: false,
       error: `Tool "${toolName}" is not available or restricted on nse-bse-mcp.`,
+    };
+  }
+
+  if (!handleNseTool || !handleBseTool) {
+    return {
+      ok: false,
+      error: 'nse-bse-mcp tool handlers are unavailable in this runtime.',
     };
   }
 

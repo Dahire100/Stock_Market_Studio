@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import { z } from 'zod';
 import { getAiKeyStatus, runAiStockResearch } from './server/aiResearchEngine.ts';
 import {
@@ -749,10 +748,15 @@ app.post('/api/trading/reset', requireAuth, (req: AuthRequest, res) => {
 let initPromise: Promise<unknown> | null = null;
 export function ensureInitialized() {
   if (!initPromise) {
-    initPromise = initAuthPersistence().then((dbStatus) => {
-      console.log(`Auth & Workspace persistence: ${dbStatus.backend} (${dbStatus.usersLoaded} users loaded)`);
-      return dbStatus;
-    });
+    initPromise = initAuthPersistence()
+      .then((dbStatus) => {
+        console.log(`Auth & Workspace persistence: ${dbStatus.backend} (${dbStatus.usersLoaded} users loaded)`);
+        return dbStatus;
+      })
+      .catch((err) => {
+        console.error('Auth persistence init warning:', err);
+        return { backend: 'local-file', usersLoaded: 0 };
+      });
   }
   return initPromise;
 }
@@ -760,6 +764,7 @@ export function ensureInitialized() {
 async function startServer() {
   await ensureInitialized();
   if (process.env.NODE_ENV !== 'production') {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
