@@ -1,0 +1,5 @@
+{
+  "summary": "Security audit and end-to-end verification walkthrough for Stock Market Studio covering API rate limiting, MCP host allowlisting, salted scrypt authentication, atomic workspace persistence, live NSE MCP validation, and quantitative math verification.",
+  "updatedAt": "2026-12-07T07:09:03.790578409Z",
+  "userFacing": true
+}

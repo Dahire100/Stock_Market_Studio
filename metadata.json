@@ -1,0 +1,6 @@
+{
+  "name": "Stock Market Studio",
+  "description": "Interactive Indian Stock Market learning academy, fundamental research studio, mathematical technical indicator lab, options simulator, backtesting engine, and virtual trading platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

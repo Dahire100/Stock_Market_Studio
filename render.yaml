@@ -1,0 +1,39 @@
+services:
+  - type: web
+    name: stock-market-studio
+    runtime: node
+    plan: free
+    buildCommand: npm install --legacy-peer-deps && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: API_KEY_ENCRYPTION_SECRET
+        sync: false
+      - key: ADMIN_EMAILS
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_API_KEY_2
+        sync: false
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_API_KEY_2
+        sync: false
+      - key: GROQ_USER_API_KEY
+        sync: false
+      - key: GROQ_USER_API_KEY_2
+        sync: false
+      - key: NVIDIA_API_KEY
+        sync: false
+      - key: TAPETIDE_MCP_URL
+        sync: false
+      - key: TAPETIDE_MCP_TOKEN
+        sync: false
